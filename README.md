@@ -46,3 +46,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ## License
 
 MIT — see `LICENSE`.
+
+## Tips
+
+先在另一块面板里找到同一条公式，再逐个字符对照——差异就藏在那一个字符里。
