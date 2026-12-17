@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>找不同 · 公式版</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --bg:#0c1210; --panel:rgba(18,28,24,.82); --ink:#ece7da; --muted:#93a198;
+    --accent:#e0a458; --accent-ink:#241a0c; --good:#7fb069; --bad:#e0655a;
+    --line:rgba(236,231,218,.18); --line-soft:rgba(236,231,218,.09);
+    color-scheme: dark;
+  }
+  html,body{ margin:0; height:100%; }
+  body{
+    font-family:"Noto Sans SC","PingFang SC",system-ui,sans-serif; color:var(--ink);
+    background:
+      repeating-linear-gradient(0deg, transparent 0 31px, rgba(236,231,218,.035) 31px 32px),
+      repeating-linear-gradient(90deg, transparent 0 31px, rgba(236,231,218,.035) 31px 32px),
+      var(--bg);
+    height:100dvh; overflow:hidden;
+    padding:10px 12px calc(10px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  }
+  /* formula wallpaper: the whole interface is covered in formulas */
+  #wall{ position:fixed; inset:-40px; z-index:0; overflow:hidden; pointer-events:none;
+    display:flex; flex-wrap:wrap; align-content:flex-start; gap:20px 38px; padding:20px;
+    transform:rotate(-3deg) scale(1.08); }
+  #wall span{ font-family:"STIX Two Text","Noto Serif SC",Georgia,serif; font-style:italic;
+    color:rgba(236,231,218,.11); white-space:nowrap; line-height:1; }
+  #wall span:nth-child(5n){ color:rgba(224,164,88,.13); }
+  #wall span:nth-child(7n){ color:rgba(127,176,105,.11); }
+  .wrap{ position:relative; z-index:1; max-width:1180px; height:100%; margin:0 auto;
+    display:flex; flex-direction:column; gap:8px; }
+
+  /* ---------- header ---------- */
+  .top{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; }
+  .title-block{ display:flex; align-items:baseline; gap:10px; min-width:0; }
+  h1{ font-family:"Noto Serif SC","Songti SC",serif; font-weight:900; font-size:clamp(19px,4.6vw,27px);
+      margin:0; letter-spacing:.14em; white-space:nowrap; }
+  h1 .dot{ color:var(--accent); }
+  .sub{ margin:0; color:var(--muted); font-size:11.5px; letter-spacing:.06em; white-space:nowrap;
+        overflow:hidden; text-overflow:ellipsis; border-left:1px solid var(--line); padding-left:10px; }
+  .sub .sym{ font-family:"STIX Two Text",Georgia,serif; font-style:italic; color:rgba(224,164,88,.75); }
+  .top-right{ display:flex; align-items:center; gap:8px; flex:none; }
+  .diff{ display:flex; border:1px solid var(--line); border-radius:999px; padding:2px; background:var(--panel); }
+  .diff button{ border:0; background:transparent; color:var(--muted); font:inherit; font-weight:700;
+    font-size:12.5px; padding:5px 13px; min-height:30px; border-radius:999px; cursor:pointer; letter-spacing:.08em; }
+  .diff button.on{ background:var(--accent); color:var(--accent-ink); }
+  .bulb-btn{ width:36px; height:36px; flex:none; display:grid; place-items:center; cursor:pointer;
+    color:var(--accent); background:var(--panel); border:1px solid var(--line); border-radius:50%; }
+  .bulb-btn svg{ width:19px; height:19px; }
+
+  /* ---------- HUD strip ---------- */
+  .hud{ position:relative; display:grid; grid-template-columns:repeat(5,1fr); flex:none;
+        border:1px solid var(--line); border-radius:10px; background:var(--panel);
+        overflow:hidden; }
+  .stat{ padding:5px 4px 7px; text-align:center; }
+  .stat + .stat{ border-left:1px solid var(--line-soft); }
+  .stat .k{ font-size:10px; font-weight:700; color:var(--muted); letter-spacing:.3em; text-indent:.3em; }
+  .stat .v{ font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:clamp(16px,3.4vw,21px);
+            font-weight:700; line-height:1.25; font-variant-numeric:tabular-nums; }
+  .stat .v small{ font-size:12px; color:var(--muted); }
+  .stat .v.accent{ color:var(--accent); }
+  .progress{ position:absolute; left:0; right:0; bottom:0; height:2px; background:rgba(236,231,218,.07); }
+  .progress i{ display:block; height:100%; width:0; background:var(--accent);
+    transition:width .45s cubic-bezier(.2,1.2,.4,1); }
+
+  /* ---------- instruction strip ---------- */
+  .target{ flex:none; display:flex; align-items:center; justify-content:center; gap:10px;
+    border:1px solid rgba(224,164,88,.45); border-radius:10px;
+    background:linear-gradient(180deg, rgba(224,164,88,.13), rgba(224,164,88,.05));
+    padding:7px 14px; min-height:44px; text-align:center; }
+  .target .t-main{ font-weight:700; font-size:clamp(14px,3.8vw,18px); letter-spacing:.04em; }
+  .target .t-main b{ color:var(--accent); }
+  .target .t-sym{ font-family:"STIX Two Text",Georgia,serif; font-style:italic;
+    color:rgba(224,164,88,.8); font-size:15px; white-space:nowrap; }
+
+  /* ---------- two side-by-side formula pictures ---------- */
+  .board-wrap{ position:relative; flex:1; min-height:0; }
+  .boards{ height:100%; display:grid; grid-template-rows:1fr 26px 1fr; gap:0; }
+  .side{ display:flex; flex-direction:column; min-width:0; min-height:0;
+    border:1px solid var(--line); border-radius:12px; overflow:hidden;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 23px, rgba(236,231,218,.04) 23px 24px),
+      repeating-linear-gradient(90deg, transparent 0 23px, rgba(236,231,218,.04) 23px 24px),
+      rgba(10,17,14,.82);
+    box-shadow:0 18px 44px rgba(0,0,0,.45); }
+  .side-head{ flex:none; display:flex; align-items:center; justify-content:center; gap:8px;
+    padding:7px 6px; border-bottom:1px solid var(--line);
+    background:rgba(236,231,218,.05);
+    font-family:"Noto Serif SC","Songti SC",serif; font-weight:900;
+    font-size:clamp(14px,3.6vw,18px); letter-spacing:.18em; text-indent:.18em; }
+  .side-head .tag{ font-family:ui-monospace,Menlo,monospace; font-size:11px; font-weight:700;
+    letter-spacing:0; text-indent:0; color:var(--accent-ink); background:var(--accent);
+    border-radius:5px; padding:2px 7px; }
+  .divider{ display:flex; flex-direction:row; align-items:center; justify-content:center; gap:8px; }
+  .divider::before,.divider::after{ content:""; flex:1; height:1px;
+    background:repeating-linear-gradient(90deg, rgba(224,164,88,.55) 0 6px, transparent 6px 12px); }
+  .divider .vs{ flex:none; width:24px; height:24px; display:grid; place-items:center;
+    border:1px solid rgba(224,164,88,.6); border-radius:50%; color:var(--accent);
+    font-size:13px; font-weight:700; background:var(--panel); }
+  .board{ flex:1; min-height:0; display:grid; gap:6px; padding:8px;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  .cell{ position:relative; min-width:0; min-height:0; overflow:hidden; cursor:pointer;
+    display:grid; place-items:center; padding:2px 3px;
+    background:rgba(236,231,218,.035); border:1px solid rgba(236,231,218,.10); border-radius:6px;
+    color:var(--ink); font-family:"STIX Two Text","Noto Serif SC",Georgia,serif; font-style:italic;
+    font-weight:500; font-size:clamp(14px,2.6vw,25px); line-height:1.12; white-space:nowrap;
+    letter-spacing:-.01em; }
+  .cell.mid{ font-size:clamp(12px,2.15vw,21px); }
+  .cell.long{ font-size:clamp(10.5px,1.8vw,18px); }
+  .cell.xlong{ font-size:clamp(9.5px,1.6vw,16px); letter-spacing:-.03em; }
+  .stat .v.danger{ color:var(--bad); }
+  /* 顶级难度：5 列密排，字更小 */
+  .board.dense{ gap:4px; padding:6px; }
+  .board.dense .cell{ font-size:clamp(10px,2.3vw,17px); border-radius:5px; padding:1px 2px; }
+  .board.dense .cell.mid{ font-size:clamp(9.5px,2vw,15px); }
+  .board.dense .cell.long{ font-size:clamp(8.5px,1.8vw,13.5px); }
+  .board.dense .cell.xlong{ font-size:clamp(8px,1.6vw,12px); }
+  .cell .fx{ display:block; }
+  .cell.cat-chem{ font-style:normal; }
+  .cell.cat-arith{ font-family:ui-monospace,"SF Mono",Menlo,monospace; font-style:normal; }
+  .cell .cat{ position:absolute; top:2px; left:4px; font-family:"Noto Sans SC",sans-serif;
+    font-style:normal; font-size:8.5px; font-weight:700; color:rgba(147,161,152,.55); letter-spacing:.1em; }
+  .cell:hover{ border-color:rgba(224,164,88,.55); background:rgba(224,164,88,.07); }
+  .cell:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; }
+  .cell.found{ background:rgba(127,176,105,.20); border-color:var(--good); color:#cfe6c2; cursor:default;
+    box-shadow:inset 0 0 0 1px var(--good); }
+  .cell.found::after{ content:"✓"; position:absolute; top:1px; right:4px;
+    font-family:"Noto Sans SC",sans-serif; font-style:normal; font-size:12px; font-weight:700; color:var(--good); }
+  .cell.wrong{ animation:shake .32s; border-color:var(--bad); color:#f2b8b2; background:rgba(224,101,90,.13); }
+  @keyframes shake{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 55%{transform:translateX(4px)} 80%{transform:translateX(-2px)} }
+  .cell.hinted{ border-color:var(--accent); background:rgba(224,164,88,.14);
+    animation:zonePulse 1s ease-in-out infinite; }
+  @keyframes zonePulse{ 0%,100%{ background:rgba(224,164,88,.07); } 50%{ background:rgba(224,164,88,.18); } }
+
+  /* ---------- controls ---------- */
+  .controls{ display:grid; grid-template-columns:1fr 1fr 1fr; flex:none;
+             border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+  .btn{ display:inline-flex; align-items:center; justify-content:center; gap:7px;
+    font:inherit; font-weight:700; font-size:14px; min-height:46px; padding:8px 6px; cursor:pointer;
+    color:var(--ink); background:transparent; border:0; letter-spacing:.06em; white-space:nowrap; }
+  .btn + .btn{ border-left:1px solid var(--line-soft); }
+  .btn:active{ background:rgba(236,231,218,.08); }
+  .btn.amber{ color:var(--accent); }
+  .btn svg{ width:17px; height:17px; flex:none; }
+  .btn:disabled{ opacity:.45; cursor:default; }
+
+  .action-bar{ display:none; align-items:center; gap:10px; flex-wrap:wrap;
+    position:fixed; left:50%; transform:translateX(-50%); z-index:35;
+    width:min(680px, calc(100vw - 20px));
+    background:#16211b; border:1px solid var(--line); border-radius:12px; padding:10px 12px;
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+    bottom:calc(12px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  .action-bar.show{ display:flex; }
+  .action-bar p{ flex:1 1 190px; margin:0; font-weight:700; font-size:13.5px; line-height:1.5; }
+  .action-bar .btn{ flex:0 1 104px; min-height:40px; padding:6px 12px; border:1px solid var(--line);
+    border-radius:8px; background:rgba(236,231,218,.05); }
+  .action-bar .btn.amber{ background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+
+  .toast{ position:fixed; left:50%; bottom:calc(74px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    transform:translate(-50%,80px); z-index:40; background:var(--ink); color:#141a16; font-weight:700;
+    padding:9px 20px; border-radius:999px; font-size:14px; letter-spacing:.04em;
+    transition:transform .3s cubic-bezier(.2,1.4,.4,1); pointer-events:none; max-width:92vw; text-align:center;
+    box-shadow:0 14px 34px rgba(0,0,0,.5); }
+  .toast.show{ transform:translate(-50%,0); }
+
+  /* ---------- overlay card ---------- */
+  .overlay{ position:absolute; inset:0; z-index:20; display:none; place-items:center; padding:16px;
+    background:rgba(5,9,7,.62); backdrop-filter:blur(3px); border-radius:10px; }
+  .overlay.show{ display:grid; }
+  .card{ position:relative; background:#14201a; border:1px solid var(--line); border-radius:12px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+    padding:20px 22px; text-align:center; max-width:430px; width:100%; max-height:100%; overflow:auto;
+    animation:pop .4s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop{ from{ transform:scale(.85); opacity:0 } to{ transform:scale(1); opacity:1 } }
+  .card-close{ position:absolute; top:10px; right:10px; width:36px; height:36px; display:grid;
+    place-items:center; cursor:pointer; color:var(--ink); background:rgba(236,231,218,.06);
+    border:1px solid var(--line); border-radius:50%; }
+  .card-close svg{ width:16px; height:16px; }
+  .next-pill{ position:absolute; left:50%; bottom:14px; z-index:21; display:none;
+    transform:translateX(-50%); align-items:center; gap:6px; font:inherit; font-weight:700;
+    font-size:15px; min-height:46px; padding:9px 26px; cursor:pointer; color:var(--accent-ink);
+    background:var(--accent); border:0; border-radius:999px; letter-spacing:.08em;
+    box-shadow:0 14px 34px rgba(0,0,0,.55); white-space:nowrap; }
+  .next-pill.show{ display:inline-flex; animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
+  .card h2{ font-family:"Noto Serif SC","Songti SC",serif; font-weight:900; font-size:27px; margin:0 0 4px; letter-spacing:.1em; }
+  .stars{ font-size:24px; letter-spacing:6px; color:var(--accent); line-height:1.25; }
+  .stars .off{ color:rgba(236,231,218,.22); }
+  .card p{ margin:6px 0; font-weight:500; color:var(--muted); font-size:14px; }
+  .card p b{ color:var(--ink); }
+  .answers{ text-align:left; margin:12px auto 4px; padding:0; list-style:none; max-width:340px; }
+  .answers li{ padding:5px 10px; font-size:14px; border-bottom:1px dashed var(--line-soft);
+    display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+  .answers .af{ font-family:"STIX Two Text","Noto Serif SC",Georgia,serif; font-style:italic; font-weight:700; }
+  .answers .an{ color:var(--muted); font-size:12px; white-space:nowrap; }
+  .card .row{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .card .btn{ border:1px solid var(--line); border-radius:9px; background:rgba(236,231,218,.05); min-height:46px; }
+  .card .btn.primary{ background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .confetti{ position:absolute; z-index:15; width:8px; height:13px; border-radius:2px; pointer-events:none;
+    animation:fall 1.5s ease-in forwards; }
+  @keyframes fall{ to{ transform:translate(var(--dx),280px) rotate(640deg); opacity:0; } }
+
+  .how-modal{ position:fixed; inset:0; z-index:50; display:none; place-items:center; padding:18px;
+    background:rgba(5,9,7,.68); backdrop-filter:blur(3px); }
+  .how-modal.show{ display:grid; }
+  .how-card{ background:#14201a; border:1px solid var(--line); border-radius:12px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6); padding:20px 22px; max-width:440px; width:100%;
+    max-height:calc(100dvh - 36px); overflow:auto; animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
+  .how-card h2{ font-family:"Noto Serif SC","Songti SC",serif; font-weight:900; font-size:23px; margin:0 0 8px; letter-spacing:.1em; }
+  .how-card ul{ margin:0; padding:0; list-style:none; color:var(--muted); font-size:14px; line-height:1.6; }
+  .how-card li{ padding:7px 0; border-bottom:1px dashed var(--line-soft); }
+  .how-card li:last-child{ border-bottom:0; }
+  .how-card b{ color:var(--ink); }
+  .how-card .f{ font-family:"STIX Two Text",Georgia,serif; font-style:italic; color:var(--ink); }
+  .how-card .btn{ width:100%; margin-top:14px; border-radius:9px; background:var(--accent);
+    color:var(--accent-ink); min-height:46px; }
+
+  @media (max-width:700px){
+    .sub{ display:none; }
+    .diff button{ padding:5px 8px; font-size:12px; }
+    .btn{ font-size:13.5px; min-height:44px; }
+    .target{ padding:6px 10px; min-height:42px; }
+    .target .t-sym{ display:none; }
+    .boards{ grid-template-rows:1fr 20px 1fr; }
+    .divider .vs{ width:19px; height:19px; font-size:11px; }
+    .board{ gap:5px; padding:6px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .cell.wrong,.cell.hinted,.card,.how-card,.confetti,.target.pulse{ animation:none !important; }
+    .progress i,.toast{ transition:none; }
+  }
+</style>
+</head>
+<body>
+<div id="wall" aria-hidden="true"></div>
+<div class="wrap">
+  <div class="top">
+    <div class="title-block">
+      <h1>找不同<span class="dot">.</span></h1>
+      <p class="sub" id="themeLine">上下两张公式图，找出不一样的地方 <span class="sym">∑ π ∫ √ Δ θ λ ∞</span></p>
+    </div>
+    <div class="top-right">
+      <div class="diff" role="group" aria-label="难度">
+        <button type="button" data-diff="easy">简单</button>
+        <button type="button" data-diff="normal">普通</button>
+        <button type="button" data-diff="hard">地狱</button>
+        <button type="button" data-diff="extreme" class="on">顶级</button>
+      </div>
+      <button type="button" class="bulb-btn" id="btnHow" aria-label="玩法" title="玩法" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="stat"><div class="k">关卡</div><div class="v" id="stLevel">1</div></div>
+    <div class="stat"><div class="k">找到</div><div class="v accent" id="stFound">0<small>/7</small></div></div>
+    <div class="stat"><div class="k" id="stTimeK">剩余</div><div class="v" id="stTime">2:00</div></div>
+    <div class="stat"><div class="k">点错</div><div class="v" id="stMiss">0</div></div>
+    <div class="stat"><div class="k">总分</div><div class="v" id="stScore">0</div></div>
+    <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+  </div>
+
+  <div class="target" aria-live="polite">
+    <span class="t-sym">∑ π ∫ √</span>
+    <span class="t-main" id="tMain">上面和下面对照，点出 <b id="tCount">10</b> 处不一样的公式</span>
+    <span class="t-sym">Δ θ λ ∞</span>
+  </div>
+
+  <div class="board-wrap" id="boardWrap">
+    <div class="boards">
+      <section class="side" aria-label="上面公式图">
+        <div class="side-head"><span class="tag">A</span>上图</div>
+        <div class="board" id="boardL" role="group" aria-label="上面公式图"></div>
+      </section>
+      <div class="divider" aria-hidden="true"><span class="vs">⇅</span></div>
+      <section class="side" aria-label="下面公式图">
+        <div class="side-head"><span class="tag">B</span>下图</div>
+        <div class="board" id="boardR" role="group" aria-label="下面公式图"></div>
+      </section>
+    </div>
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <button type="button" class="card-close" id="btnOvClose" aria-label="关闭弹窗" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+        <h2 id="ovTitle">全部找到</h2>
+        <div class="stars" id="ovStars"></div>
+        <p id="ovText"></p>
+        <ul class="answers" id="ovAnswers"></ul>
+        <div class="row">
+          <button type="button" class="btn" id="btnAgain">再来一局</button>
+          <button type="button" class="btn primary" id="btnNext">下一关 →</button>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="next-pill" id="btnNextPill">下一关 →</button>
+  </div>
+
+  <div class="action-bar" id="actionBar" role="group" aria-label="确认操作" aria-hidden="true">
+    <p id="actionText"></p>
+    <button type="button" class="btn" id="btnActionCancel">取消</button>
+    <button type="button" class="btn amber" id="btnActionUse">用提示</button>
+  </div>
+
+  <div class="controls">
+    <button type="button" class="btn amber" id="btnHint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>
+      提示 <span id="hintLeft">×2</span>
+    </button>
+    <button type="button" class="btn" id="btnRestart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg>
+      换一局
+    </button>
+    <button type="button" class="btn" id="btnSound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path id="soundWaves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+      <span id="soundLabel">声音开</span>
+    </button>
+  </div>
+</div>
+
+<div class="how-modal" id="howModal" role="dialog" aria-modal="true" aria-labelledby="howTitle" aria-hidden="true">
+  <div class="how-card">
+    <h2 id="howTitle">玩法</h2>
+    <ul>
+      <li>屏幕分成<b>上下两张图</b>：上面一张公式图，下面一张公式图，公式大部分一样，但<b>下图位置全部打乱</b>，一格都不和上图同位置，得先找到对应的那条再比对。</li>
+      <li>有几处公式被悄悄改了，比如上面 <span class="f">E = mc²</span>、下面 <span class="f">E = mc³</span>，指数、符号、小数位都得看准。</li>
+      <li>看出哪处不一样，点<b>上面或下面</b>那条都行，上下会一起亮起来。点中得 <b>100 分</b>，点错扣 <b>25 分</b>，滑动不会误触。</li>
+      <li><b>提示</b>只亮出包含一处不同的一批公式，扣 50 分；点提示后有<b>取消</b>按钮，取消不扣分。</li>
+      <li>简单找 5 处、普通找 7 处、地狱找 9 处。过关越往后，要找的不同越多。</li>
+      <li><b>顶级</b>：上下各 30 条公式密排，<b>下图顺序全部打乱</b>，不同只改一个字、一个数，长度都不变；限时 <b>2 分钟</b>，点错 <b>3 次</b>直接出局，没有提示。</li>
+    </ul>
+    <button type="button" class="btn" id="btnHowClose">知道了</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+function rnd(a,b){return a+Math.random()*(b-a);}
+function ri(a,b){return Math.floor(rnd(a,b+1));}
+function pick(arr){return arr[Math.floor(Math.random()*arr.length)];}
+function shuffle(arr){for(var i=arr.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=arr[i];arr[i]=arr[j];arr[j]=t;}return arr;}
+/* 下图打乱且一格都不与上图同位置：上下位置不能一模一样 */
+function derange(arr){
+  for(var tries=0;tries<60;tries++){
+    var out=shuffle(arr.slice()),same=false;
+    for(var i=0;i<out.length;i++){if(out[i]===arr[i]){same=true;break;}}
+    if(!same)return out;
+  }
+  return arr.slice(1).concat(arr[0]);
+}
+function plain(f){return f.replace(/<[^>]+>/g,"");}
+
+/* =====================================================================
+   公式库：[公式, 名称, 类别, 长得很像的假公式]
+   类别 数=数学 物=物理 化=化学，算术题随机生成
+   ===================================================================== */
+var POOL=[
+/* 数学 */
+["a² + b² = c²","勾股定理","数","a² + b² = c³"],
+["π ≈ 3.1415926","圆周率 π","数","π ≈ 3.1415929"],
+["e ≈ 2.7182818","自然常数 e","数","e ≈ 2.7182819"],
+["√2 ≈ 1.4142135","根号二","数","√2 ≈ 1.4142136"],
+["φ ≈ 1.6180339","黄金比例","数","φ ≈ 1.6180338"],
+["S = πr²","圆的面积","数","S = πr³"],
+["C = 2πr","圆的周长","数","C = 2πr²"],
+["V = ⁴⁄₃πr³","球的体积","数","V = ⁴⁄₃πr²"],
+["A = ½bh","三角形面积","数","A = ½b²h"],
+["Δ = b² − 4ac","判别式","数","Δ = b² + 4ac"],
+["x = (−b±√Δ)/2a","求根公式","数","x = (−b±√Δ)/a"],
+["sin²θ + cos²θ = 1","三角恒等式","数","sin²θ − cos²θ = 1"],
+["tanθ = sinθ/cosθ","正切定义","数","tanθ = cosθ/sinθ"],
+["sin2θ = 2sinθcosθ","二倍角公式","数","sin2θ = sinθcosθ"],
+["e<sup>iπ</sup> + 1 = 0","欧拉恒等式","数","e<sup>iπ</sup> + 1 = 1"],
+["i² = −1","虚数单位","数","i² = 1"],
+["Σk = n(n+1)/2","等差数列求和","数","Σk = n(n−1)/2"],
+["∫₀¹x²dx = ⅓","定积分","数","∫₀¹x²dx = ½"],
+["(sin x)′ = cos x","正弦求导","数","(sin x)′ = −cos x"],
+["(cos x)′ = −sin x","余弦求导","数","(cos x)′ = sin x"],
+["(ln x)′ = 1/x","对数求导","数","(ln x)′ = x"],
+["(eˣ)′ = eˣ","指数求导","数","(eˣ)′ = xeˣ"],
+["lim(1+1/n)ⁿ = e","e 的极限定义","数","lim(1+1/n)ⁿ = π"],
+["(a+b)² = a²+2ab+b²","完全平方公式","数","(a+b)² = a²+b²"],
+["a² − b² = (a+b)(a−b)","平方差公式","数","a² − b² = (a−b)²"],
+["log₂8 = 3","对数","数","log₂8 = 4"],
+["2¹⁰ = 1024","2 的十次方","数","2¹⁰ = 2048"],
+["5! = 120","阶乘","数","5! = 60"],
+["0! = 1","零的阶乘","数","0! = 0"],
+["√144 = 12","开平方","数","√144 = 14"],
+["√169 = 13","开平方","数","√169 = 14"],
+["3² + 4² = 5²","勾股数","数","3² + 4² = 6²"],
+["7² + 24² = 25²","勾股数","数","7² + 24² = 26²"],
+["180° = π rad","角度与弧度","数","90° = π rad"],
+["1+2+…+100 = 5050","高斯求和","数","1+2+…+100 = 5000"],
+["Fₙ = Fₙ₋₁ + Fₙ₋₂","斐波那契数列","数","Fₙ = Fₙ₋₁ + Fₙ₋₃"],
+["|z| = √(a²+b²)","复数模长","数","|z| = √(a²−b²)"],
+["x̄ = Σx/n","平均数","数","x̄ = Σx/(n−1)"],
+["C(n,k) = n!/k!(n−k)!","组合数","数","C(n,k) = n!/(n−k)!"],
+["d = √((x₂−x₁)²+(y₂−y₁)²)","两点距离","数","d = (x₂−x₁)+(y₂−y₁)"],
+/* 物理 */
+["E = mc²","质能方程","物","E = mc³"],
+["F = ma","牛顿第二定律","物","F = m/a"],
+["F = Gm₁m₂/r²","万有引力","物","F = Gm₁m₂/r³"],
+["v = s/t","速度","物","v = st"],
+["a = Δv/Δt","加速度","物","a = Δt/Δv"],
+["p = mv","动量","物","p = m/v"],
+["Eₖ = ½mv²","动能","物","Eₖ = ½mv³"],
+["Eₚ = mgh","重力势能","物","Eₚ = mg/h"],
+["W = Fs","功","物","W = F/s"],
+["P = W/t","功率","物","P = Wt"],
+["P = Fv","功率与速度","物","P = F/v"],
+["U = IR","欧姆定律","物","U = I/R"],
+["P = UI","电功率","物","P = U/I"],
+["Q = I²Rt","焦耳定律","物","Q = IR²t"],
+["c = λf","波速公式","物","c = λ/f"],
+["E = hf","光子能量","物","E = h/f"],
+["λ = h/p","德布罗意波长","物","λ = hp"],
+["PV = nRT","理想气体状态方程","物","PV = nR/T"],
+["F = −kx","胡克定律","物","F = −kx²"],
+["T = 2π√(L/g)","单摆周期","物","T = 2π√(g/L)"],
+["v = ωr","线速度","物","v = ω/r"],
+["ω = 2π/T","角速度","物","ω = π/T"],
+["f = 1/T","频率","物","f = T"],
+["ρ = m/V","密度","物","ρ = mV"],
+["p = F/S","压强","物","p = FS"],
+["F<sub>浮</sub> = ρgV<sub>排</sub>","阿基米德浮力","物","F<sub>浮</sub> = ρg/V<sub>排</sub>"],
+["Q = cmΔt","比热容吸热","物","Q = cm/Δt"],
+["s = ½at²","匀加速位移","物","s = ½at³"],
+["v = v₀ + at","匀加速速度","物","v = v₀ + a/t"],
+["v² − v₀² = 2as","速度与位移","物","v² − v₀² = as"],
+["g ≈ 9.8 m/s²","重力加速度","物","g ≈ 9.6 m/s²"],
+["c ≈ 3×10⁸ m/s","光速","物","c ≈ 3×10⁶ m/s"],
+["τ = rF","力矩","物","τ = r/F"],
+["L = Iω","角动量","物","L = I/ω"],
+["B = F/IL","磁感应强度","物","B = FIL"],
+["Φ = BS","磁通量","物","Φ = B/S"],
+["ε = −ΔΦ/Δt","法拉第电磁感应","物","ε = −Δt/ΔΦ"],
+["η = W<sub>有</sub>/W<sub>总</sub>","机械效率","物","η = W<sub>总</sub>/W<sub>有</sub>"],
+/* 化学 */
+["H₂O","水","化","H₂O₂"],
+["CO₂","二氧化碳","化","CO₃"],
+["O₂","氧气","化","O₃"],
+["2H₂ + O₂ → 2H₂O","氢气燃烧","化","H₂ + O₂ → H₂O"],
+["CH₄","甲烷","化","CH₃"],
+["C₆H₁₂O₆","葡萄糖","化","C₆H₁₂O₅"],
+["NaCl","氯化钠","化","NaCl₂"],
+["H₂SO₄","硫酸","化","H₂SO₃"],
+["HCl","盐酸","化","HCl₂"],
+["NaOH","氢氧化钠","化","Na(OH)₂"],
+["CaCO₃","碳酸钙","化","CaCO₂"],
+["Fe₂O₃","氧化铁","化","Fe₃O₂"],
+["NH₃","氨气","化","NH₄"],
+["n = m/M","物质的量","化","n = mM"],
+["c = n/V","物质的量浓度","化","c = nV"],
+["CH₃COOH","乙酸","化","CH₃COH"],
+["C₂H₅OH","乙醇","化","C₂H₅O"],
+["KMnO₄","高锰酸钾","化","KMnO₃"],
+["CuSO₄","硫酸铜","化","CuSO₃"],
+["AgNO₃","硝酸银","化","AgNO₂"],
+["H₂CO₃","碳酸","化","H₂CO₂"],
+["SO₂","二氧化硫","化","SO₃"],
+["NO₂","二氧化氮","化","NO₃"],
+["CO","一氧化碳","化","Co₂"],
+["H₂S","硫化氢","化","H₂S₂"],
+["Al₂O₃","氧化铝","化","Al₃O₂"],
+["Mg(OH)₂","氢氧化镁","化","MgOH"],
+["Ca(OH)₂","氢氧化钙","化","CaOH"],
+["N<sub>A</sub> ≈ 6.02×10²³","阿伏伽德罗常数","化","N<sub>A</sub> ≈ 6.02×10²²"],
+["pH = −lg[H⁺]","pH 定义","化","pH = lg[H⁺]"]
+];
+var CATNAME={"数":"数学","物":"物理","化":"化学","算":"算术"};
+
+/* 随机算术题，附一个算错的假结果 */
+function makeArith(){
+  var kind=pick(["mul","mul","add","sub","div","sq","pct","dec"]);
+  var f,name,wrong;
+  if(kind==="mul"){var a=ri(12,98),b=ri(6,49);f=a+" × "+b+" = "+(a*b);name="乘法";wrong=a+" × "+b+" = "+(a*b+pick([b,-b,10,-10,1]));}
+  else if(kind==="add"){var a2=ri(128,899),b2=ri(96,899);f=a2+" + "+b2+" = "+(a2+b2);name="加法";wrong=a2+" + "+b2+" = "+(a2+b2+pick([10,-10,100,-1]));}
+  else if(kind==="sub"){var a3=ri(400,1500),b3=ri(97,a3-50);f=a3+" − "+b3+" = "+(a3-b3);name="减法";wrong=a3+" − "+b3+" = "+(a3-b3+pick([10,-10,1,-100]));}
+  else if(kind==="div"){var b4=ri(6,28),q=ri(12,96);f=(b4*q)+" ÷ "+b4+" = "+q;name="除法";wrong=(b4*q)+" ÷ "+b4+" = "+(q+pick([1,-1,2]));}
+  else if(kind==="sq"){var a5=ri(11,32);f=a5+"² = "+(a5*a5);name="平方";wrong=a5+"² = "+(a5*a5+pick([a5,-a5,10]));}
+  else if(kind==="pct"){var p=pick([12.5,25,37.5,50,62.5,75,87.5]),base=pick([80,120,160,240,320,400,640,800]);
+    f=base+" × "+p+"% = "+(base*p/100);name="百分数";wrong=base+" × "+p+"% = "+(base*p/100+pick([5,-5,10]));}
+  else{var a6=pick([2.5,3.5,4.5,6.5,7.5,12.5,15,25]),b6=pick([4,6,8,12,16,20]);
+    f=a6+" × "+b6+" = "+(a6*b6);name="小数乘法";wrong=a6+" × "+b6+" = "+(a6*b6+pick([b6/2,-b6/2,5]));}
+  return {f:f,name:name,cat:"算",variant:wrong};
+}
+function toEntry(row){return {f:row[0],name:row[1],cat:row[2],variant:row[3]};}
+
+/* ---------- formula wallpaper behind everything ---------- */
+(function(){
+  var wall=$("wall"),html="";
+  var src=shuffle(POOL.slice());
+  for(var i=0;i<190;i++){
+    var e=src[i%src.length];
+    html+='<span style="font-size:'+ri(16,36)+'px">'+e[0]+'</span>';
+  }
+  wall.innerHTML=html;
+})();
+
+var DIFFS={easy:{cells:12,cols:4,base:5,hints:3,label:"简单"},
+           normal:{cells:16,cols:4,base:7,hints:2,label:"普通"},
+           hard:{cells:20,cols:4,base:9,hints:1,label:"地狱"},
+           /* 顶级：30 条密排、下图打乱、只改一字且长度不变、限时 2 分钟、错 3 次出局、无提示 */
+           extreme:{cells:30,cols:5,base:10,maxDiff:14,hints:0,label:"顶级",
+                    timeLimit:120,lives:3,shuffle:true,dense:true,maxLen:10,missPenalty:50}};
+var G={level:1,score:0,scoreAtStart:0,diff:"extreme",cells:[],targets:[],ti:0,failed:false,
+       found:0,miss:0,hints:2,seconds:0,timer:null,playing:false,sound:true,
+       cols:4,rows:4,
+       hintPending:false,hintActive:false,hintTimer:null,howOpen:false};
+
+/* ---------- round generation ---------- */
+function pickTargets(n,cfg){
+  var maxLen=(cfg&&cfg.maxLen)||13;
+  var byCat={"数":[],"物":[],"化":[]};
+  shuffle(POOL.slice()).forEach(function(r){
+    if(plain(r[0]).length<=maxLen&&plain(r[3]).length<=maxLen)byCat[r[2]].push(toEntry(r));
+  });
+  if(cfg&&cfg.dense){
+    /* 顶级优先选假公式与真公式等长的，长度上看不出破绽 */
+    ["数","物","化"].forEach(function(k){
+      byCat[k].sort(function(a,b){
+        return (plain(b.f).length===plain(b.variant).length?1:0)
+              -(plain(a.f).length===plain(a.variant).length?1:0);
+      });
+    });
+  }
+  var arith=[],guard=0;
+  while(arith.length<10&&guard++<300){
+    var cand=makeArith();
+    if(plain(cand.f).length<=Math.min(12,maxLen)&&plain(cand.variant).length<=Math.min(12,maxLen)
+       &&cand.variant!==cand.f)arith.push(cand);
+  }
+  /* 配比：算术、化学、物理、数学都得有 */
+  var quota;
+  if(cfg&&cfg.dense){quota={"算":6,"化":9,"物":10,"数":n-25};}
+  else{
+    quota={"算":n>=9?2:1,"化":n>=7?2:1,"物":n>=9?3:(n>=7?2:1)};
+    quota["数"]=Math.max(1,n-quota["算"]-quota["化"]-quota["物"]);
+  }
+  var out=[],used={};
+  function take(list,k){
+    for(var j=0;j<list.length&&k>0;j++){
+      if(used[list[j].f])continue;
+      used[list[j].f]=1;out.push(list[j]);k--;
+    }
+  }
+  take(arith,quota["算"]);take(byCat["化"],quota["化"]);
+  take(byCat["物"],quota["物"]);take(byCat["数"],quota["数"]);
+  if(out.length<n)take(shuffle(byCat["数"].concat(byCat["物"],byCat["化"],arith)),n-out.length);
+  return shuffle(out.slice(0,n));
+}
+function buildCells(){
+  var cfg=DIFFS[G.diff];
+  var nDiff=Math.min(cfg.base+Math.floor((G.level-1)/2),cfg.maxDiff||(cfg.cells-2));
+  /* 每张图 cfg.cells 条公式；其中 nDiff 处下图被改成假公式，其余上下完全相同 */
+  var entries=pickTargets(cfg.cells,cfg);
+  var diffIdx={};
+  var order=shuffle(entries.map(function(_,i){return i;}));
+  if(cfg.dense){
+    /* 顶级的不同只挑等长假公式：只动一个字/一个数，长度、排版都不露馅 */
+    order.sort(function(a,b){
+      var ea=plain(entries[a].f).length===plain(entries[a].variant).length?0:1;
+      var eb=plain(entries[b].f).length===plain(entries[b].variant).length?0:1;
+      return ea-eb;
+    });
+  }
+  order.slice(0,nDiff).forEach(function(i){diffIdx[i]=1;});
+  G.targets=[];G.cells=[];
+  entries.forEach(function(e,i){
+    var isDiff=!!diffIdx[i];
+    var cell={entry:e,isDiff:isDiff,found:false,elL:null,elR:null,
+              rightF:isDiff?e.variant:e.f};
+    if(isDiff)G.targets.push(cell);
+    G.cells.push(cell);
+  });
+}
+function layout(){
+  var cfg=DIFFS[G.diff];
+  G.cols=cfg.cols||4;
+  G.rows=Math.ceil(cfg.cells/G.cols);
+  ["boardL","boardR"].forEach(function(id){
+    var board=$(id);
+    board.style.gridTemplateColumns="repeat("+G.cols+",1fr)";
+    board.style.gridTemplateRows="repeat("+G.rows+",1fr)";
+  });
+}
+function makeCell(cell,side){
+  var f=side==="L"?cell.entry.f:cell.rightF;
+  var b=document.createElement("button");
+  b.type="button";
+  var len=plain(f).length;
+  b.className="cell cat-"+({ "数":"math","物":"phys","化":"chem","算":"arith" }[cell.entry.cat])
+    +(len>=13?" xlong":(len>=11?" long":(len>=9?" mid":"")));
+  if(DIFFS[G.diff].dense){
+    /* 顶级不标类别，深浅还各不相同，靠分组和亮度都找不出来 */
+    b.innerHTML='<span class="fx" style="opacity:'+rnd(.8,1).toFixed(2)+'">'+f+'</span>';
+  }else{
+    b.innerHTML='<span class="cat">'+cell.entry.cat+'</span><span class="fx">'+f+'</span>';
+  }
+  b.setAttribute("aria-label",(side==="L"?"上图 ":"下图 ")+plain(f));
+  b.addEventListener("click",function(){onCellTap(cell,b);});
+  return b;
+}
+function renderBoard(){
+  layout();
+  var cfg=DIFFS[G.diff];
+  var bl=$("boardL"),br=$("boardR");
+  bl.innerHTML="";br.innerHTML="";
+  bl.classList.toggle("dense",!!cfg.dense);
+  br.classList.toggle("dense",!!cfg.dense);
+  G.cells.forEach(function(cell){
+    cell.elL=makeCell(cell,"L");
+    cell.elR=makeCell(cell,"R");
+    bl.appendChild(cell.elL);
+  });
+  /* 所有难度下图顺序全部打乱、且一格都不与上图同位置，先找到对应那条再比对 */
+  var bottom=derange(G.cells);
+  bottom.forEach(function(cell){br.appendChild(cell.elR);});
+  if(cfg.dense){
+    $("tMain").innerHTML="下图打乱 · 限时2分钟 · 错3次出局 · 找 <b>"+G.targets.length+"</b> 处";
+    $("themeLine").innerHTML='顶级难度 · 下图打乱 · 只改一字 <span class="sym">∑ π ∫ √ Δ θ λ ∞</span>';
+  }else{
+    $("tMain").innerHTML="下图位置打乱，找到对应公式点出 <b>"+G.targets.length+"</b> 处不同";
+    $("themeLine").innerHTML='上下两张公式图，下图位置打乱 <span class="sym">∑ π ∫ √ Δ θ λ ∞</span>';
+  }
+}
+
+/* ---------- sound ---------- */
+var AC=null;
+function tone(freq,dur,type,delay){
+  if(!G.sound)return;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==="suspended")AC.resume();
+    var o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+(delay||0);
+    o.type=type||"sine";o.frequency.value=freq;
+    g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur);
+  }catch(e){}
+}
+
+/* ---------- game flow ---------- */
+var toastTimer=null;
+function toast(msg){
+  var t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("show");},1900);
+}
+function fmt(s){return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2);}
+function updateTime(){
+  var cfg=DIFFS[G.diff];
+  if(cfg.timeLimit){
+    var left=Math.max(0,cfg.timeLimit-G.seconds);
+    $("stTimeK").textContent="剩余";
+    $("stTime").textContent=fmt(left);
+    $("stTime").classList.toggle("danger",left<=30&&G.playing);
+  }else{
+    $("stTimeK").textContent="用时";
+    $("stTime").textContent=fmt(G.seconds);
+    $("stTime").classList.remove("danger");
+  }
+}
+function updateStats(){
+  $("stLevel").textContent=G.level;
+  $("stFound").innerHTML=G.found+"<small>/"+G.targets.length+"</small>";
+  updateTime();
+  $("stMiss").textContent=G.miss;
+  $("stScore").textContent=G.score;
+  $("hintLeft").textContent="×"+G.hints;
+  $("bar").style.width=(G.targets.length?G.found/G.targets.length*100:0)+"%";
+}
+function focusCancel(){
+  try{$("btnActionCancel").focus({preventScroll:true});}
+  catch(e){$("btnActionCancel").focus();}
+}
+function setActionBar(text,useLabel,showUse){
+  $("actionText").textContent=text;
+  var use=$("btnActionUse");
+  use.textContent=useLabel||"";
+  use.style.display=showUse?"":"none";
+  $("actionBar").classList.add("show");
+  $("actionBar").setAttribute("aria-hidden","false");
+}
+function hideActionBar(){
+  $("actionBar").classList.remove("show");
+  $("actionBar").setAttribute("aria-hidden","true");
+}
+function removeHint(){
+  clearTimeout(G.hintTimer);G.hintTimer=null;
+  G.hintActive=false;
+  document.querySelectorAll(".cell.hinted").forEach(function(el){el.classList.remove("hinted");});
+}
+function resetTransient(){
+  G.hintPending=false;
+  removeHint();hideActionBar();
+}
+function showHintActiveBar(){
+  setActionBar("亮起来的那片区域里有一处不同，上下对照看。","",false);
+}
+function cancelAction(){
+  if(G.hintPending){
+    G.hintPending=false;
+    if(G.hintActive)showHintActiveBar();else hideActionBar();
+    toast("已取消，没扣分");tone(330,.12,"triangle");
+    return;
+  }
+  if(G.hintActive){
+    removeHint();hideActionBar();
+    toast("提示已取消");tone(330,.12,"triangle");
+  }
+}
+function openHintConfirm(){
+  if(!G.playing)return;
+  if(G.hints<=0){toast(DIFFS[G.diff].dense?"顶级难度没有提示，靠眼力了":"提示用完啦，靠眼力了");tone(220,.15,"square");return;}
+  G.hintPending=true;
+  setActionBar("用一次提示？只亮出一处不同所在的大概区域，不会直接指出，扣 50 分，还剩 "+G.hints+" 次。","用提示",true);
+  focusCancel();
+}
+function useHint(){
+  if(!G.hintPending||!G.playing)return;
+  G.hintPending=false;
+  if(G.hints<=0){hideActionBar();return;}
+  removeHint();
+  var idx=-1;
+  G.cells.forEach(function(c,i){if(idx<0&&c.isDiff&&!c.found)idx=i;});
+  if(idx<0){hideActionBar();return;}
+  G.hints--;G.score=Math.max(G.scoreAtStart-200,G.score-50);
+  G.hintActive=true;
+  var col=idx%G.cols;
+  var colThird=Math.min(2,Math.floor(col/(G.cols/3)));
+  G.cells.forEach(function(c,i){
+    var ct=Math.min(2,Math.floor((i%G.cols)/(G.cols/3)));
+    if(ct===colThird&&!c.found){
+      c.elL.classList.add("hinted");
+      c.elR.classList.add("hinted");
+    }
+  });
+  showHintActiveBar();focusCancel();updateStats();
+  tone(1174,.16,"sine");
+  toast("亮起来的这批公式里有一处不同，上下对照看");
+  G.hintTimer=setTimeout(function(){
+    if(G.hintActive){
+      removeHint();
+      if(!G.hintPending)hideActionBar();
+    }
+  },4000);
+}
+function newRound(){
+  clearInterval(G.timer);
+  resetTransient();
+  buildCells();
+  renderBoard();
+  G.found=0;G.miss=0;G.seconds=0;G.failed=false;
+  G.hints=DIFFS[G.diff].hints;G.playing=true;
+  G.scoreAtStart=G.score;
+  $("overlay").classList.remove("show");
+  $("btnNextPill").classList.remove("show");
+  document.querySelectorAll(".confetti").forEach(function(el){el.remove();});
+  updateStats();
+  G.timer=setInterval(function(){
+    if(!G.playing||G.howOpen)return;
+    G.seconds++;updateTime();
+    var cfg=DIFFS[G.diff];
+    if(cfg.timeLimit&&G.seconds>=cfg.timeLimit)endRound(false,"时间到");
+  },1000);
+}
+function confetti(){
+  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  var wrap=$("boardWrap"),colors=["#e0a458","#ff5d8f","#39d0d8","#7fb069","#ece7da"];
+  for(var i=0;i<42;i++){
+    var d=document.createElement("div");d.className="confetti";
+    d.style.left=rnd(4,96)+"%";d.style.top=rnd(-4,10)+"%";
+    d.style.background=pick(colors);
+    d.style.setProperty("--dx",ri(-90,90)+"px");
+    d.style.animationDelay=(Math.random()*.35)+"s";
+    wrap.appendChild(d);
+    (function(el){setTimeout(function(){el.remove();},2300);})(d);
+  }
+}
+function endRound(win,failTitle){
+  if(win===undefined)win=true;
+  G.playing=false;G.failed=!win;clearInterval(G.timer);resetTransient();
+  var cfg=DIFFS[G.diff];
+  if(win){
+    var timeBonus=cfg.timeLimit?Math.max(0,(cfg.timeLimit-G.seconds)*2)
+                               :Math.max(0,300-G.seconds*2);
+    G.score+=timeBonus;
+    var stars=cfg.dense?(G.miss===0?3:(G.miss===1?2:1))
+                       :(G.miss===0&&G.seconds<=90?3:(G.miss<=3?2:1));
+    $("ovTitle").textContent=cfg.dense?pick(["顶级通关","这眼力绝了","一条不落"])
+                                      :pick(["全部找到","眼力真毒","一条不落"]);
+    $("ovText").innerHTML="用时 <b>"+fmt(G.seconds)+"</b> · 点错 <b>"+G.miss+"</b> 次 · 时间奖励 <b>+"+timeBonus+"</b> 分";
+    tone(523,.16,"triangle");tone(659,.16,"triangle",.13);tone(784,.22,"triangle",.26);tone(1046,.3,"triangle",.4);
+    confetti();
+    $("ovStars").innerHTML="★★★".slice(0,stars)+'<span class="off">'+"★★★".slice(stars)+"</span>";
+    $("btnNext").textContent="下一关 →";
+  }else{
+    $("ovTitle").textContent=failTitle||"出局了";
+    $("ovText").innerHTML="找到 <b>"+G.found+"/"+G.targets.length+"</b> 处 · 点错 <b>"+G.miss+"</b> 次 · 下面是全部不同，再来一局";
+    tone(220,.25,"square");tone(165,.35,"square",.2);
+    $("ovStars").innerHTML='<span class="off">★★★</span>';
+    $("btnNext").textContent="再试一次";
+  }
+  $("ovAnswers").innerHTML=G.targets.map(function(c){
+    return '<li><span class="af">'+c.entry.f+' ⇅ '+c.rightF+'</span><span class="an">'+c.entry.name+'</span></li>';
+  }).join("");
+  updateStats();
+  setTimeout(function(){$("overlay").classList.add("show");
+    try{$("btnNext").focus({preventScroll:true});}catch(e){}},650);
+}
+/* 滑动误触保护：按下后滑出一段距离，这一下不算点击 */
+var swipeStart=null,suppressClickUntil=0;
+["boardL","boardR"].forEach(function(id){
+$(id).addEventListener("pointerdown",function(ev){
+  swipeStart={id:ev.pointerId,x:ev.clientX,y:ev.clientY};
+});
+$(id).addEventListener("pointerup",function(ev){
+  if(!swipeStart||ev.pointerId!==swipeStart.id)return;
+  var dx=ev.clientX-swipeStart.x,dy=ev.clientY-swipeStart.y;
+  swipeStart=null;
+  if(dx*dx+dy*dy>144)suppressClickUntil=Date.now()+350;
+});
+$(id).addEventListener("pointercancel",function(){swipeStart=null;});
+});
+
+function onCellTap(cell,el){
+  if(!G.playing||cell.found)return;
+  if(Date.now()<suppressClickUntil)return;
+  if(cell.isDiff){
+    cell.found=true;G.found++;G.score+=100;
+    cell.elL.classList.add("found");
+    cell.elR.classList.add("found");
+    [cell.elL,cell.elR].forEach(function(el){
+      var fx=el.querySelector(".fx");if(fx)fx.style.opacity="1";
+    });
+    cell.elL.classList.remove("hinted");
+    cell.elR.classList.remove("hinted");
+    if(G.hintActive){removeHint();if(!G.hintPending)hideActionBar();}
+    tone(880,.14,"triangle");tone(1318,.18,"sine",.07);
+    updateStats();
+    if(G.found>=G.targets.length)endRound();
+    else toast("找到一处，还剩 "+(G.targets.length-G.found)+" 处");
+  }else{
+    var cfg=DIFFS[G.diff],penalty=cfg.missPenalty||25;
+    G.miss++;G.score=Math.max(G.scoreAtStart-200,G.score-penalty);
+    el.classList.remove("wrong");void el.offsetWidth;el.classList.add("wrong");
+    setTimeout(function(){el.classList.remove("wrong");},700);
+    tone(180,.18,"square");
+    updateStats();
+    if(cfg.lives&&G.miss>=cfg.lives){
+      toast("点错 "+cfg.lives+" 次，出局");
+      setTimeout(function(){endRound(false,"点错太多次");},450);
+      G.playing=false;clearInterval(G.timer);
+    }else if(cfg.lives){
+      toast("这处一样，扣 "+penalty+" 分，还剩 "+(cfg.lives-G.miss)+" 次机会");
+    }else{
+      toast("这处上下一样，扣 "+penalty+" 分");
+    }
+  }
+}
+window.addEventListener("resize",layout);
+
+$("btnHint").addEventListener("click",openHintConfirm);
+$("btnActionCancel").addEventListener("click",cancelAction);
+$("btnActionUse").addEventListener("click",function(){
+  if(G.hintPending)useHint();
+});
+function openHow(){
+  G.howOpen=true;
+  $("howModal").classList.add("show");
+  $("howModal").setAttribute("aria-hidden","false");
+  try{$("btnHowClose").focus({preventScroll:true});}catch(e){$("btnHowClose").focus();}
+}
+function closeHow(){
+  if(!G.howOpen)return;
+  G.howOpen=false;
+  $("howModal").classList.remove("show");
+  $("howModal").setAttribute("aria-hidden","true");
+  try{$("btnHow").focus({preventScroll:true});}catch(e){$("btnHow").focus();}
+}
+$("btnHow").addEventListener("click",openHow);
+$("btnHowClose").addEventListener("click",closeHow);
+$("howModal").addEventListener("pointerdown",function(ev){
+  if(ev.target===$("howModal"))closeHow();
+});
+document.addEventListener("keydown",function(ev){
+  if(ev.key!=="Escape")return;
+  if(G.howOpen)closeHow();
+  else if($("overlay").classList.contains("show"))closeOverlay();
+  else if(G.hintPending||G.hintActive)cancelAction();
+});
+$("btnRestart").addEventListener("click",function(){
+  G.score=G.scoreAtStart;newRound();toast("新的一局，重新找");
+});
+function closeOverlay(){
+  if(!$("overlay").classList.contains("show"))return;
+  $("overlay").classList.remove("show");
+  $("btnNextPill").textContent=G.failed?"再试一次":"下一关 →";
+  $("btnNextPill").classList.add("show");
+  toast(G.failed?"弹窗关了，看看上下两图，好了点再试一次":"弹窗关了，看看上下两图，好了点下一关");
+  tone(330,.12,"triangle");
+}
+$("btnOvClose").addEventListener("click",closeOverlay);
+$("btnNextPill").addEventListener("click",function(){
+  $("btnNextPill").classList.remove("show");
+  if(G.failed){G.score=G.scoreAtStart;newRound();toast("再来一局，找 "+G.targets.length+" 处不同");return;}
+  G.level++;newRound();toast("第 "+G.level+" 关，找 "+G.targets.length+" 处不同");
+});
+$("btnAgain").addEventListener("click",function(){
+  G.score=G.scoreAtStart;newRound();
+});
+$("btnNext").addEventListener("click",function(){
+  if(G.failed){G.score=G.scoreAtStart;newRound();toast("再来一局，找 "+G.targets.length+" 处不同");return;}
+  G.level++;newRound();toast("第 "+G.level+" 关，找 "+G.targets.length+" 处不同");
+});
+$("btnSound").addEventListener("click",function(){
+  G.sound=!G.sound;
+  $("soundLabel").textContent=G.sound?"声音开":"声音关";
+  $("btnSound").setAttribute("aria-pressed",G.sound?"true":"false");
+  $("soundWaves").style.opacity=G.sound?"1":".25";
+  if(G.sound)tone(880,.12,"sine");
+});
+document.querySelectorAll(".diff button").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    document.querySelectorAll(".diff button").forEach(function(b){b.classList.remove("on");});
+    btn.classList.add("on");
+    G.diff=btn.getAttribute("data-diff");
+    G.level=1;G.score=0;newRound();
+    toast(DIFFS[G.diff].dense
+      ?"顶级难度：下图打乱，限时2分钟，错3次出局，找 "+G.targets.length+" 处"
+      :DIFFS[G.diff].label+"难度，找 "+G.targets.length+" 处不同，从第 1 关开始");
+  });
+});
+newRound();
+})();
+</script>
+</body>
+</html>
